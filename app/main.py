@@ -205,19 +205,28 @@ def admin_dashboard():
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SalaDigital Admin</title>
 <style>
-body{font-family:-apple-system,sans-serif;background:#F4F5F5;margin:0;color:#111}
-header{background:#00BCFF;color:#fff;padding:18px 24px;font-size:22px;font-weight:700}
-main{max-width:1000px;margin:auto;padding:24px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
-.card{background:#fff;border-radius:14px;padding:18px}
-.card b{font-size:30px;color:#00BCFF;display:block}
-section{background:#fff;border-radius:14px;padding:18px;margin-top:18px}
-input,select{padding:10px;border:1px solid #ddd;border-radius:10px;margin:4px}
-button{background:#00BCFF;color:#fff;border:0;padding:11px 18px;border-radius:10px;font-weight:600;cursor:pointer}
-table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #eee;text-align:left}
-.del{background:#ff3b30;padding:6px 10px}
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#F4F5F5;margin:0;color:#111}
+header{background:#fff;padding:14px 24px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5;box-shadow:0 1px 8px rgba(0,0,0,.05)}
+.logo{width:42px;height:42px;background:#00BCFF;border-radius:12px;color:#fff;display:grid;place-items:center;font-size:22px}
+header b{font-size:20px}header span{color:#00BCFF}
+main{max-width:1000px;margin:auto;padding:20px 16px 90px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.card{background:#fff;border-radius:14px;padding:16px}
+.card b{font-size:28px;color:#00BCFF;display:block}
+section{background:#fff;border-radius:14px;padding:18px;margin-top:14px}
+h2{font-size:18px;margin:0 0 12px}
+input,select{padding:12px;border:0;background:#F4F5F5;border-radius:14px;margin:4px;font-size:15px;max-width:100%}
+button{background:#00BCFF;color:#fff;border:0;padding:12px 18px;border-radius:14px;font-weight:600;cursor:pointer;font-size:15px}
+table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}
+td,th{padding:9px 8px;border-bottom:1px solid #f0f0f0;text-align:left;white-space:nowrap}
+.del{background:#ff3b30;padding:8px 12px}
+nav{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.9);backdrop-filter:blur(14px);border-radius:28px;padding:10px 18px;display:flex;gap:22px;box-shadow:0 6px 24px rgba(0,0,0,.12);font-size:22px}
+nav a{text-decoration:none}
+@media(max-width:600px){header b{font-size:17px}.cards{grid-template-columns:1fr 1fr}input,select,button{width:100%;margin:4px 0}}
 </style></head><body>
-<header>SalaDigital Admin Dashboard <button style="float:right;background:#fff;color:#00BCFF" onclick="logout()">Logout</button></header>
+<header><div class="logo">📖</div><b>Sala<span>Digital</span> Admin</b>
+<button style="margin-left:auto;background:#F4F5F5;color:#111" onclick="logout()">Logout</button></header>
 <div id="login" style="max-width:380px;margin:60px auto;background:#fff;border-radius:16px;padding:28px">
 <h2>Admin Login</h2>
 <input id="au" placeholder="Username" style="width:90%"><br>
@@ -243,7 +252,9 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px so
 <input id="ntitle" placeholder="Title"><input id="nmsg" placeholder="Message" size="40">
 <button onclick="addNotif()">Send</button></section>
 <section><h2>Users</h2><table id="users"></table></section>
-</main><script>
+</main>
+<nav><a href="#" title="Home">🏠</a><a href="#courses" title="Courses">📚</a><a href="#users" title="Users">👤</a></nav>
+<script>
 async function load(){
  const s=await(await fetch('/admin/stats')).json();
  stats.innerHTML=Object.entries(s).map(([k,v])=>`<div class="card"><b>${v}</b>${k.replaceAll('_',' ')}</div>`).join('');
