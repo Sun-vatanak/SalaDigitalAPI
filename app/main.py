@@ -217,7 +217,15 @@ button{background:#00BCFF;color:#fff;border:0;padding:11px 18px;border-radius:10
 table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #eee;text-align:left}
 .del{background:#ff3b30;padding:6px 10px}
 </style></head><body>
-<header>SalaDigital Admin Dashboard</header><main>
+<header>SalaDigital Admin Dashboard <button style="float:right;background:#fff;color:#00BCFF" onclick="logout()">Logout</button></header>
+<div id="login" style="max-width:380px;margin:60px auto;background:#fff;border-radius:16px;padding:28px">
+<h2>Admin Login</h2>
+<input id="au" placeholder="Username" style="width:90%"><br>
+<input id="ap" type="password" placeholder="Password" style="width:90%"><br>
+<button onclick="doLogin()" style="width:96%">Login</button>
+<p id="lerr" style="color:red"></p>
+<p style="color:#888;font-size:13px">Demo: admin / admin123</p></div>
+<main id="dash" style="display:none">
 <div class="cards" id="stats"></div>
 <section><h2>Add Course</h2>
 <input id="ct" placeholder="Course title">
@@ -240,13 +248,50 @@ async function load(){
  const s=await(await fetch('/admin/stats')).json();
  stats.innerHTML=Object.entries(s).map(([k,v])=>`<div class="card"><b>${v}</b>${k.replaceAll('_',' ')}</div>`).join('');
  const cs=await(await fetch('/courses')).json();
- courses.innerHTML='<tr><th>ID</th><th>Title</th><th>Topic</th><th></th></tr>'+cs.map(c=>`<tr><td>${c.id}</td><td>${c.title}</td><td>${c.topic}</td><td><button class="del" onclick="delCourse(${c.id})">Delete</button></td></tr>`).join('');
+ courses.innerHTML='<tr><th>ID</th><th>Title</th><th>Topic</th><th></th></tr>'+cs.map(c=>`<tr><td>${c.id}</td><td>${c.title}</td><td>${c.topic}</td><td><button onclick="editCourse(${c.id},'${c.title.replaceAll("'","")}','${c.topic}')">Edit</button> <button class="del" onclick="delCourse(${c.id})">Delete</button></td></tr>`).join('');
  const us=await(await fetch('/admin/users')).json();
- users.innerHTML='<tr><th>ID</th><th>Name</th><th>Phone</th><th>Class</th><th>School</th></tr>'+us.map(u=>`<tr><td>${u.id}</td><td>${u.name}</td><td>${u.phone}</td><td>${u.class}</td><td>${u.school}</td></tr>`).join('');
+ users.innerHTML='<tr><th>ID</th><th>Name</th><th>Phone</th><th>Class</th><th>School</th><th>Control</th></tr>'+us.map(u=>`<tr><td>${u.id}</td><td>${u.name}</td><td>${u.phone}</td><td>${u.class}</td><td>${u.school}</td><td><button class="del" onclick="delUser(${u.id})">Delete</button></td></tr>`).join('');
 }
 async function addCourse(){await fetch('/admin/courses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:ct.value,topic:ctopic.value})});load()}
 async function delCourse(id){await fetch('/admin/courses/'+id,{method:'DELETE'});load()}
 async function addQuiz(){await fetch('/admin/quiz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject:qsubject.value,level:qlevel.value,text:qtext.value,options:qoptions.value.split(',').map(x=>x.trim()),correct_index:+qcorrect.value})});alert('Question added');load()}
 async function addNotif(){await fetch('/admin/notifications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:ntitle.value,message:nmsg.value})});alert('Notification sent');load()}
-load();
+async function doLogin(){
+ const r=await fetch('/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:au.value,password:ap.value})});
+ if(!r.ok){lerr.textContent='Wrong username or password';return}
+ localStorage.setItem('adminToken',(await r.json()).token);showDash();
+}
+function logout(){localStorage.removeItem('adminToken');location.reload()}
+function showDash(){login.style.display='none';dash.style.display='block';load()}
+async function delUser(id){if(confirm('Delete this user?')){await fetch('/admin/users/'+id,{method:'DELETE'});load()}}
+async function editCourse(id,title,topic){
+ const nt=prompt('Course title',title); if(!nt)return;
+ const ntopic=prompt('Topic: All / English / 中文 / 日本語',topic)||topic;
+ await fetch('/admin/courses/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:nt,topic:ntopic})});load();
+}
+if(localStorage.getItem('adminToken'))showDash();
 </script></body></html>"""
+
+# ---------- Admin login + user control ----------
+class AdminLoginIn(BaseModel):
+    username: str; password: str
+
+@app.post("/admin/login")
+def admin_login(data: AdminLoginIn):
+    if data.username == os.getenv("ADMIN_USER", "admin") and \
+       data.password == os.getenv("ADMIN_PASSWORD", "admin123"):
+        return {"token": jwt.encode({"sub": "admin", "exp": datetime.now(timezone.utc) + timedelta(days=7)}, SECRET, algorithm="HS256")}
+    raise HTTPException(401, "Wrong username or password")
+
+@app.delete("/admin/users/{uid}")
+def admin_delete_user(uid: int, db: Session = Depends(get_db)):
+    u = db.get(models.User, uid)
+    if not u: raise HTTPException(404, "Not found")
+    db.delete(u); db.commit(); return {"ok": True}
+
+@app.put("/admin/courses/{cid}")
+def admin_update_course(cid: int, data: CourseIn, db: Session = Depends(get_db)):
+    c = db.get(models.Course, cid)
+    if not c: raise HTTPException(404, "Not found")
+    c.title = data.title; c.topic = data.topic; c.channel = data.channel; c.views = data.views
+    db.commit(); return {"id": c.id, "title": c.title, "topic": c.topic}
