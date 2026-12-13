@@ -141,3 +141,112 @@ def notification_read(nid: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Not found")
     n.unread = False; db.commit()
     return {"ok": True}
+
+# ---------- Admin dashboard ----------
+from fastapi.responses import HTMLResponse
+
+class CourseIn(BaseModel):
+    title: str; topic: str = "All"; channel: str = "SalaDigital"; views: str = "0"; image: str = ""
+class QuizIn(BaseModel):
+    school_class: str = "Grade 12"; level: str = "Beginner"; subject: str = "Math"
+    text: str; options: list[str]; correct_index: int = 0
+class NotificationIn(BaseModel):
+    icon: str = "bell.fill"; title: str; message: str
+
+@app.get("/admin/stats")
+def admin_stats(db: Session = Depends(get_db)):
+    return {
+        "users": db.query(models.User).count(),
+        "courses": db.query(models.Course).count(),
+        "lessons": db.query(models.Lesson).count(),
+        "quiz_questions": db.query(models.QuizQuestion).count(),
+        "quiz_results": db.query(models.QuizResult).count(),
+        "homework": db.query(models.Homework).count(),
+        "chat_messages": db.query(models.ChatMessage).count(),
+        "notifications": db.query(models.Notification).count(),
+    }
+
+@app.get("/admin/users")
+def admin_users(db: Session = Depends(get_db)):
+    return [user_out(u) for u in db.query(models.User).all()]
+
+@app.post("/admin/courses")
+def admin_add_course(data: CourseIn, db: Session = Depends(get_db)):
+    c = models.Course(**data.model_dump()); db.add(c); db.commit(); db.refresh(c)
+    return {"id": c.id, "title": c.title, "topic": c.topic}
+
+@app.delete("/admin/courses/{cid}")
+def admin_delete_course(cid: int, db: Session = Depends(get_db)):
+    c = db.get(models.Course, cid)
+    if not c: raise HTTPException(404, "Not found")
+    db.delete(c); db.commit(); return {"ok": True}
+
+@app.post("/admin/quiz")
+def admin_add_quiz(data: QuizIn, db: Session = Depends(get_db)):
+    q = models.QuizQuestion(school_class=data.school_class, level=data.level,
+                            subject=data.subject, text=data.text,
+                            options=json.dumps(data.options), correct_index=data.correct_index)
+    db.add(q); db.commit(); db.refresh(q); return {"id": q.id}
+
+@app.delete("/admin/quiz/{qid}")
+def admin_delete_quiz(qid: int, db: Session = Depends(get_db)):
+    q = db.get(models.QuizQuestion, qid)
+    if not q: raise HTTPException(404, "Not found")
+    db.delete(q); db.commit(); return {"ok": True}
+
+@app.post("/admin/notifications")
+def admin_add_notification(data: NotificationIn, db: Session = Depends(get_db)):
+    n = models.Notification(**data.model_dump()); db.add(n); db.commit(); db.refresh(n)
+    return {"id": n.id, "title": n.title}
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_dashboard():
+    return """<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SalaDigital Admin</title>
+<style>
+body{font-family:-apple-system,sans-serif;background:#F4F5F5;margin:0;color:#111}
+header{background:#00BCFF;color:#fff;padding:18px 24px;font-size:22px;font-weight:700}
+main{max-width:1000px;margin:auto;padding:24px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.card{background:#fff;border-radius:14px;padding:18px}
+.card b{font-size:30px;color:#00BCFF;display:block}
+section{background:#fff;border-radius:14px;padding:18px;margin-top:18px}
+input,select{padding:10px;border:1px solid #ddd;border-radius:10px;margin:4px}
+button{background:#00BCFF;color:#fff;border:0;padding:11px 18px;border-radius:10px;font-weight:600;cursor:pointer}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #eee;text-align:left}
+.del{background:#ff3b30;padding:6px 10px}
+</style></head><body>
+<header>SalaDigital Admin Dashboard</header><main>
+<div class="cards" id="stats"></div>
+<section><h2>Add Course</h2>
+<input id="ct" placeholder="Course title">
+<select id="ctopic"><option>All</option><option>English</option><option>中文</option><option>日本語</option></select>
+<button onclick="addCourse()">Add Course</button>
+<table id="courses"></table></section>
+<section><h2>Add Quiz Question</h2>
+<select id="qsubject"><option>Math</option><option>English</option><option>Science</option><option>Khmer</option></select>
+<select id="qlevel"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select>
+<input id="qtext" placeholder="Question" size="40">
+<input id="qoptions" placeholder="Options comma separated" size="40">
+<input id="qcorrect" type="number" value="0" min="0" max="3" title="Correct index">
+<button onclick="addQuiz()">Add Question</button></section>
+<section><h2>Send Notification</h2>
+<input id="ntitle" placeholder="Title"><input id="nmsg" placeholder="Message" size="40">
+<button onclick="addNotif()">Send</button></section>
+<section><h2>Users</h2><table id="users"></table></section>
+</main><script>
+async function load(){
+ const s=await(await fetch('/admin/stats')).json();
+ stats.innerHTML=Object.entries(s).map(([k,v])=>`<div class="card"><b>${v}</b>${k.replaceAll('_',' ')}</div>`).join('');
+ const cs=await(await fetch('/courses')).json();
+ courses.innerHTML='<tr><th>ID</th><th>Title</th><th>Topic</th><th></th></tr>'+cs.map(c=>`<tr><td>${c.id}</td><td>${c.title}</td><td>${c.topic}</td><td><button class="del" onclick="delCourse(${c.id})">Delete</button></td></tr>`).join('');
+ const us=await(await fetch('/admin/users')).json();
+ users.innerHTML='<tr><th>ID</th><th>Name</th><th>Phone</th><th>Class</th><th>School</th></tr>'+us.map(u=>`<tr><td>${u.id}</td><td>${u.name}</td><td>${u.phone}</td><td>${u.class}</td><td>${u.school}</td></tr>`).join('');
+}
+async function addCourse(){await fetch('/admin/courses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:ct.value,topic:ctopic.value})});load()}
+async function delCourse(id){await fetch('/admin/courses/'+id,{method:'DELETE'});load()}
+async function addQuiz(){await fetch('/admin/quiz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject:qsubject.value,level:qlevel.value,text:qtext.value,options:qoptions.value.split(',').map(x=>x.trim()),correct_index:+qcorrect.value})});alert('Question added');load()}
+async function addNotif(){await fetch('/admin/notifications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:ntitle.value,message:nmsg.value})});alert('Notification sent');load()}
+load();
+</script></body></html>"""
